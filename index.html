@@ -386,7 +386,7 @@ $('gateForm').onsubmit=async e=>{e.preventDefault();const n=$('gName').value.tri
  if(!n||p.length<4){$('gMsg').textContent='Enter the team name and a passcode of at least 4 characters.';return}
  key=await teamKey(n,p);try{localStorage.setItem(TKEY,key)}catch(x){}$('gate').hidden=true;connect()};
 $('switchTeam').onclick=()=>{try{localStorage.removeItem(TKEY)}catch(x){}location.reload()};
-render();connect();
+render();connect().catch(e=>setSync("Setup error: "+(e&&e.message||e)));
 }
 </script>
 </body></html>
