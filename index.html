@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ODC Offense Rotation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sideline clipboard — quick, friendly, big targets
+   IDEA: the coach's wristband / lineup card, one card per drive
+   PICTURE: the current drive's six colored position tiles, large
+   COLOUR and TYPE: turf green ground band, the six team colors lead; Nunito
+   LAYOUT: one column, tabs on top, current drive first */
+:root{color-scheme:light dark;--bg:light-dark(#f6f7f2,#0f1712);--card:light-dark(#fff,#18241c);--ink:light-dark(#17201a,#eef3ee);--mute:light-dark(#5d6b61,#9fb0a4);--line:light-dark(#dfe5dc,#2a3a2f);--turf:light-dark(#1f6b3a,#2c8a4c);--warn:light-dark(#b3261e,#ff8a80);
+--bee:#f5c518;--uni:#8e5bd6;--frog:#2f9e52;--shark:#2f80ed;--tiger:#f2873a;--fla:#e95da0;--sit:light-dark(#b9c2bb,#4a5a4f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--shark);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:0 max(4vw,14px)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+
+<style>
+header{background:var(--turf);color:#fff;padding:18px 0 0}
+header h1{margin:0;font-size:clamp(26px,6vw,36px);line-height:1.05;font-weight:900}
+.gamerow{display:flex;gap:8px;align-items:center;margin:10px 0 14px;flex-wrap:wrap}
+.gamerow select{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:10px;padding:8px 10px;min-height:44px;max-width:100%}
+.gamerow select option{color:#000}
+.syncnote{font-size:14px;font-weight:700;opacity:.9}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1;border:0;background:transparent;color:rgba(255,255,255,.8);padding:12px 6px;font-weight:800;border-radius:12px 12px 0 0;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+</style>
+<header><div class="wrap">
+  <h1>Who plays where</h1>
+  <div class="gamerow"><select id="gameSel" aria-label="Game"></select><span id="sync" class="syncnote" role="status"></span></div>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-t="plan" aria-selected="true">Plan &amp; game</button>
+    <button role="tab" data-t="track" aria-selected="false">Tracker</button>
+    <button role="tab" data-t="setup" aria-selected="false">Team &amp; games</button>
+  </div>
+</div></header>
+
+<style>
+main{padding:16px 0 60px}
+.panel[hidden]{display:none}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.btn{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:10px 14px;min-height:44px;font-weight:800}
+.btn.go{background:var(--turf);border-color:var(--turf);color:#fff}
+.btn.sm{padding:6px 12px;min-height:38px;font-size:15px}
+.muted{color:var(--mute);font-size:14px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:0 0 14px}
+.box h3{margin:0 0 8px;font-size:17px;font-weight:900}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:2px solid var(--line);background:transparent;border-radius:999px;padding:6px 12px;min-height:40px;font-weight:700}
+.chip[aria-pressed=true]{background:var(--turf);border-color:var(--turf);color:#fff}
+.chip.out{text-decoration:line-through;opacity:.6}
+.warn{color:var(--warn);font-weight:700;font-size:14px;margin:6px 0 0}
+details summary{cursor:pointer;font-weight:800;min-height:32px}
+.stepper{display:inline-flex;align-items:center;gap:6px}
+.stepper button{width:40px;height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:900}
+</style>
+<main class="wrap">
+<section class="panel" id="p-plan">
+  <div class="box" id="goLive" hidden><h3>New team — how should it start?</h3><p class="muted" style="margin:0 0 8px">Nothing is saved under this team name and passcode yet. Double-check both if you expected to see your team.</p><div class="bar"><button class="btn go" id="goLiveBtn">Use the roster and games on this phone</button><button class="btn" id="goEmpty">Start with an empty roster</button></div></div>
+  <div class="bar">
+    <button class="btn go" id="autoBtn">Auto-fill rotation</button>
+    <button class="btn" id="copyBtn">Copy lineup</button>
+    <span class="muted" id="copyMsg"></span>
+  </div>
+  <details class="box" id="setBox">
+    <summary>Game settings — who's here, drives, locked spots</summary>
+    <h3 style="margin-top:12px">Here today</h3>
+    <div class="chips" id="presentChips"></div>
+    <h3 style="margin-top:14px">Drives per half</h3>
+    <div class="stepper"><button id="dMinus" aria-label="Fewer drives">−</button><b id="dCount"></b><button id="dPlus" aria-label="More drives">+</button></div>
+    <span class="muted">&nbsp;Add more any time if the game runs long.</span>
+    <h3 style="margin-top:14px">Keep a girl at one spot (optional)</h3>
+    <div class="bar"><select id="lockGirl" class="btn"></select><select id="lockPos" class="btn"></select><button class="btn sm" id="lockAdd">Lock</button></div>
+    <div class="chips" id="lockChips"></div>
+    <p class="muted">Auto-fill keeps locked girls in place and rotates everyone else evenly.</p>
+  </details>
+  <div id="ruleWarn"></div>
+  <div id="drives"></div>
+</section>
+
+<style>
+.drive{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;margin:0 0 12px}
+.drive.now{border:3px solid var(--turf);box-shadow:0 8px 24px -12px rgba(0,0,0,.35)}
+.drive.done{opacity:.72}
+.dh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px;flex-wrap:wrap}
+.dh b{font-size:18px;font-weight:900}
+.tag{font-size:13px;font-weight:800;padding:3px 10px;border-radius:999px;background:var(--line)}
+.now .tag{background:var(--turf);color:#fff}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.tile{border:0;border-radius:14px;padding:8px 10px 10px;text-align:left;color:#fff;min-height:72px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
+.now .tile{min-height:92px}
+.tile small{font-size:13px;font-weight:800;opacity:.92;line-height:1.1}
+.tile span{font-size:18px;font-weight:900;line-height:1.1;overflow-wrap:anywhere}
+.now .tile span{font-size:22px}
+.tile.empty span{opacity:.75;font-style:italic;font-weight:700}
+.t-bee{background:var(--bee);color:#2b2300}.t-uni{background:var(--uni)}.t-frog{background:var(--frog)}.t-shark{background:var(--shark)}.t-tiger{background:var(--tiger);color:#2b1400}.t-fla{background:var(--fla)}
+.sitrow{margin:10px 0 0;font-size:15px}
+.sitrow b{font-weight:900}
+.dact{display:flex;gap:8px;margin:12px 0 0;flex-wrap:wrap}
+.dact .btn{flex:1}
+@media(max-width:420px){.tiles{gap:6px}.tile{padding:7px 8px}.tile span{font-size:16px}.now .tile span{font-size:19px}}
+</style>
+
+<section class="panel" id="p-track" hidden>
+  <div class="bar" role="group" aria-label="Scope">
+    <button class="chip" id="scGame" aria-pressed="true">This game</button>
+    <button class="chip" id="scSeason" aria-pressed="false">Whole season</button>
+    <label class="muted"><input type="checkbox" id="incPlan"> include planned drives</label>
+  </div>
+  <div class="box" style="padding:0;overflow:hidden"><div class="scroll"><table id="tTable"></table></div></div>
+  <p class="muted">Counts are drives played at each spot. A dash means she hasn't had a turn there yet — auto-fill favors those spots next.</p>
+</section>
+<style>
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:9px 6px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;padding-left:12px;font-weight:800}
+th{font-size:13px;font-weight:900}
+th i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:3px}
+td.z{color:var(--mute)}
+td.hi{font-weight:900}
+tr.tot td{font-weight:900}
+</style>
+
+<section class="panel" id="p-setup" hidden>
+  <div class="box">
+    <h3>Roster</h3>
+    <div id="rosterList"></div>
+    <div class="bar" style="margin-top:8px"><input id="newGirl" class="btn" placeholder="Add a player" style="flex:1;font-weight:600"><button class="btn sm" id="addGirl">Add</button></div>
+  </div>
+  <div class="box">
+    <h3>Team: <span id="teamName">—</span></h3>
+    <p class="muted" style="margin:0 0 8px">Signed in on this phone. Switching lets you open a different team (or re-enter the passcode).</p>
+    <button class="btn sm" id="switchTeam">Switch team</button>
+  </div>
+  <div class="box">
+    <h3>Games</h3>
+    <div id="gameList"></div>
+    <div class="bar" style="margin-top:8px"><input id="newGame" class="btn" placeholder="e.g. Game 2 · Sun Dec 13" style="flex:1;font-weight:600"><button class="btn sm go" id="addGame">New game</button></div>
+    <p class="muted">Anyone who signs in with the same team name and passcode sees and edits the same lineups live. Tip: one person taps “Drive over” during the game so you don't both advance it.</p>
+  </div>
+</section>
+<style>
+.rrow{display:flex;gap:8px;align-items:center;margin:0 0 6px}
+.rrow input{flex:1;border:1px solid var(--line);background:transparent;border-radius:10px;padding:8px 10px;min-height:44px;font-weight:700}
+.rrow .cur{font-weight:900;color:var(--turf)}
+.rrow .nm{flex:1;font-weight:700}
+</style>
+</main>
+
+<style>
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;z-index:9}
+.sheet[hidden]{display:none}
+.sheet .in{background:var(--card);width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));max-height:85vh;overflow:auto}
+.sheet h3{margin:0 0 4px;font-size:20px;font-weight:900}
+.pick{display:flex;justify-content:space-between;align-items:center;width:100%;border:1px solid var(--line);background:transparent;border-radius:12px;padding:10px 14px;margin:6px 0 0;min-height:48px;font-weight:800;text-align:left}
+.pick em{font-style:normal;font-weight:600;color:var(--mute);font-size:14px}
+.pick.cur{border:2px solid var(--turf)}
+.gate{align-items:center;background:var(--turf)}.gate .in{border-radius:20px;margin:16px}
+.fl{display:block;font-weight:800;margin:0 0 10px}.fl input{display:block;width:100%;margin-top:4px;border:1px solid var(--line);background:transparent;border-radius:10px;padding:10px 12px;min-height:44px}
+</style>
+<div class="sheet gate" id="gate" hidden><form class="in" id="gateForm" aria-labelledby="gT">
+  <h3 id="gT">Open your team</h3>
+  <p class="muted" style="margin:0 0 10px">Use the same team name and passcode on every phone that should share lineups.</p>
+  <label class="fl">Team name<input id="gName" autocomplete="organization" placeholder="ODC 6U Fiona"></label>
+  <label class="fl">Passcode<input id="gPass" type="password" autocomplete="current-password"></label>
+  <p class="warn" id="gMsg"></p>
+  <button class="btn go" style="width:100%">Open team</button>
+</form></div>
+<div class="sheet" id="sheet" hidden><div class="in" role="dialog" aria-modal="true" aria-labelledby="shT">
+  <h3 id="shT"></h3><p class="muted" id="shS" style="margin:0 0 6px"></p>
+  <div id="shList"></div>
+  <button class="btn" id="shClose" style="width:100%;margin-top:12px">Cancel</button>
+</div></div>
+
+<script>
+{
+const POS=[
+ {k:'bee',n:'QB',c:'t-bee',v:'--bee'},
+ {k:'uni',n:'Center',c:'t-uni',v:'--uni'},
+ {k:'frog',n:'RB1',c:'t-frog',v:'--frog'},
+ {k:'shark',n:'RB2',c:'t-shark',v:'--shark'},
+ {k:'tiger',n:'WR1',c:'t-tiger',v:'--tiger'},
+ {k:'fla',n:'WR2',c:'t-fla',v:'--fla'}];
+const KEY='odc-offense-rotation-v1';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const uid=()=>Math.random().toString(36).slice(2,9);
+const newDrive=()=>({a:{},sit:[],done:false});
+function newGame(name,roster){return{id:uid(),created:Date.now(),name,perHalf:4,present:[...roster],locks:{},drives:Array.from({length:8},newDrive)}}
+let S;
+try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+if(!S||!S.roster){const R=['Madeline','Reagan','Emilia','Emmy','Fiona','Gracie','Madi'];const g=newGame('Game 1 · Sun Dec 6',R);S={roster:R,games:[g],cur:g.id,tab:'plan',scope:'game'}}
+/* shared live copy in Firebase: teams/<key>/team/main {roster}, teams/<key>/games/<id>; this phone keeps a cache */
+// ▼ Paste your Firebase web config here (Firebase console → Project settings → Your apps)
+const FIREBASE_CONFIG={apiKey:'AIzaSyAAfUvNxc8d7zkJ674aXBIiT1Xq_aN1GNY'};
+// ▲
+const FB='https://www.gstatic.com/firebasejs/10.12.2/';
+const TKEY='odc-team-key';
+let db=null,dbReady=false,synced={},teamSynced=null,q={},busy={};
+const setSync=t=>{const e=$('sync');if(e)e.textContent=t};
+function put(path,data){q[path]=data;if(!busy[path])flush(path)}
+async function flush(path){busy[path]=true;setSync('Saving…');
+ try{while(q[path]!==undefined){const d=q[path];delete q[path];if(d===null)await db.del(path);else await db.set(path,d)}setSync('Live · saved')}
+ catch(e){delete q[path];setSync(e&&e.code==='permission-denied'?'Not allowed — check the Firebase rules':'Not saved — check signal and try again')}
+ busy[path]=false}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+ if(!dbReady)return;
+ const r=JSON.stringify(S.roster);if(r!==teamSynced){teamSynced=r;put('team/main',{roster:S.roster})}
+ const ids=new Set();
+ S.games.forEach(g=>{ids.add(g.id);const j=JSON.stringify(g);if(synced[g.id]!==j){synced[g.id]=j;put('games/'+g.id,JSON.parse(j))}});
+ Object.keys(synced).forEach(id=>{if(!ids.has(id)){delete synced[id];put('games/'+id,null)}})}
+async function teamKey(name,pass){
+ const slug=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'team';
+ const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(slug+'|'+pass));
+ return slug+'-'+[...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,24)}
+let key=null;try{key=localStorage.getItem(TKEY)}catch(e){}
+async function connect(){
+ if(!FIREBASE_CONFIG.apiKey||FIREBASE_CONFIG.apiKey==='PASTE_HERE'){setSync('Saved on this device only — Firebase not set up yet');return}
+ if(!key){$('gate').hidden=false;setSync('Sign in to your team');return}
+ $('teamName').textContent=key.replace(/-[0-9a-f]{24}$/,'');
+ setSync('Connecting…');
+ let A,F;try{A=await import(FB+'firebase-app.js');F=await import(FB+'firebase-firestore.js')}catch(e){setSync('Offline — showing this phone’s copy');return}
+ const app=A.initializeApp(FIREBASE_CONFIG);let fs;
+ try{fs=F.initializeFirestore(app,{localCache:F.persistentLocalCache()})}catch(e){fs=F.getFirestore(app)}
+ const base='teams/'+key+'/';
+ db={set:(p,d)=>F.setDoc(F.doc(fs,base+p),d),del:p=>F.deleteDoc(F.doc(fs,base+p))};
+ let gotT=false,gotG=false,teamExists=false;
+ const t=setTimeout(()=>setSync('Can’t reach the shared copy yet — showing this phone’s copy'),10000);
+ const ready=()=>{if(!gotT||!gotG||dbReady)return;clearTimeout(t);
+  if(teamExists){dbReady=true;setSync('Live · synced')}else{setSync('New team — not online yet');$('goLive').hidden=false}};
+ const live=()=>{if(!$('sheet').hidden)return;render()};
+ const fail=e=>{clearTimeout(t);setSync(e&&e.code==='permission-denied'?'Not allowed — check the Firebase rules':'Shared copy unavailable — saved on this phone')};
+ F.onSnapshot(F.doc(fs,base+'team/main'),{includeMetadataChanges:true},sn=>{
+  if(sn.exists()){const r=sn.data().roster;if(Array.isArray(r)&&!q['team/main']&&!busy['team/main']){S.roster=r.map(String);teamSynced=JSON.stringify(S.roster)}teamExists=true}
+  if(!sn.metadata.fromCache){gotT=true;ready()}live()},fail);
+ F.onSnapshot(F.collection(fs,base+'games'),{includeMetadataChanges:true},qs=>{
+  if(!qs.empty){const list=qs.docs.map(x=>{const g=JSON.parse(JSON.stringify(x.data()));g.id=x.id;
+    const p='games/'+x.id;if(q[p]!==undefined||busy[p]){const mine=S.games.find(y=>y.id===x.id);if(mine)return mine}
+    synced[x.id]=JSON.stringify(g);return g}).filter(g=>Array.isArray(g.drives));
+   if(list.length){list.sort((a,b)=>(a.created||0)-(b.created||0));S.games=list;if(!S.games.some(g=>g.id===S.cur))S.cur=S.games[0].id}}
+  if(!qs.metadata.fromCache){gotG=true;ready()}live()},fail);
+}
+
+const G=()=>S.games.find(g=>g.id===S.cur)||S.games[0];
+
+function fitDrives(g){const n=g.perHalf*2;while(g.drives.length<n)g.drives.push(newDrive());while(g.drives.length>n&&!g.drives[g.drives.length-1].done)g.drives.pop();g.perHalf=Math.ceil(g.drives.length/2)}
+const half=(g,i)=>i<g.perHalf?1:2;
+const cur=g=>g.drives.findIndex(d=>!d.done);
+const filled=d=>POS.some(p=>d.a[p.k]);
+
+/* counts: per girl per spot */
+function blank(){const o={};S.roster.forEach(n=>{o[n]={sit:0,play:0};POS.forEach(p=>o[n][p.k]=0)});return o}
+function addDrive(o,d){POS.forEach(p=>{const n=d.a[p.k];if(n&&o[n]){o[n][p.k]++;o[n].play++}});d.sit.forEach(n=>{if(o[n])o[n].sit++})}
+function counts(scope,incPlan){const o=blank();const gs=scope==='season'?S.games:[G()];gs.forEach(g=>g.drives.forEach(d=>{if(d.done||incPlan)addDrive(o,d)}));return o}
+
+/* auto-fill every drive not yet played, balancing spots and sits */
+function autoFill(){
+ const g=G();const start=cur(g);if(start<0)return;
+ const gc=blank(),sc=blank();
+ S.games.forEach(x=>{if(x.id!==g.id)x.drives.forEach(d=>d.done&&addDrive(sc,d))});
+ g.drives.forEach(d=>d.done&&addDrive(gc,d));
+ const here=S.roster.filter(n=>g.present.includes(n));
+ let last={};const prev=g.drives[start-1];
+ if(prev){POS.forEach(p=>{if(prev.a[p.k])last[prev.a[p.k]]=p.k});prev.sit.forEach(n=>last[n]='sit')}
+ for(let i=start;i<g.drives.length;i++){
+  const d=newDrive();const pool=[...here];let spots=POS.map(p=>p.k).slice(0,Math.min(6,here.length));
+  for(const [k,n] of Object.entries(g.locks)){if(pool.includes(n)&&spots.includes(k)){d.a[k]=n;pool.splice(pool.indexOf(n),1);spots=spots.filter(s=>s!==k)}}
+  while(spots.length<pool.length)spots.push('sit');
+  const hh=half(g,i);
+  const cost=(n,s)=>{if(s==='sit'){let c=40*gc[n].sit+3*sc[n].sit+(last[n]==='sit'?200:0);
+     const left=g.drives.slice(i+1).filter((_,j)=>half(g,i+1+j)===hh).length;
+     const playedHalf=g.drives.slice(0,i).some((x,j)=>half(g,j)===hh&&Object.values(x.a).includes(n));
+     if(!left&&!playedHalf)c+=1000;return c}
+   return 12*gc[n][s]+2*sc[n][s]+(last[n]===s?8:0)+Math.random()*.5};
+  let best=null,bc=1e9;const used=new Array(spots.length).fill(false),asg=[];
+  (function dfs(gi,c){if(c>=bc)return;if(gi===pool.length){bc=c;best=[...asg];return}
+   const tried=new Set();
+   for(let si=0;si<spots.length;si++){if(used[si]||(spots[si]==='sit'&&tried.has('sit')))continue;if(spots[si]==='sit')tried.add('sit');
+    used[si]=true;asg[gi]=spots[si];dfs(gi+1,c+cost(pool[gi],spots[si]));used[si]=false}})(0,0);
+  last={};Object.entries(d.a).forEach(([k,n])=>last[n]=k);
+  pool.forEach((n,j)=>{const s=best[j];if(s==='sit')d.sit.push(n);else d.a[s]=n;last[n]=s});
+  addDrive(gc,d);g.drives[i]=d;
+ }
+ save();render();
+}
+
+/* rendering */
+function renderGames(){$('gameSel').innerHTML=S.games.map(g=>`<option value="${esc(g.id)}"${g.id===S.cur?' selected':''}>${esc(g.name)}</option>`).join('')}
+function renderPlan(){
+ const g=G();fitDrives(g);const ci=cur(g);
+ $('dCount').textContent=g.perHalf;
+ $('presentChips').innerHTML=S.roster.map(n=>`<button class="chip${g.present.includes(n)?'':' out'}" aria-pressed="${g.present.includes(n)}" data-pres="${esc(n)}">${esc(n)}</button>`).join('');
+ $('lockGirl').innerHTML=S.roster.map(n=>`<option>${esc(n)}</option>`).join('');
+ $('lockPos').innerHTML=POS.map(p=>`<option value="${p.k}">${p.n}</option>`).join('');
+ const L=Object.entries(g.locks);
+ $('lockChips').innerHTML=L.length?L.map(([k,n])=>`<button class="chip" data-unlock="${k}" aria-label="Remove lock">${esc(n)} → ${POS.find(p=>p.k===k).n} ✕</button>`).join(''):'<span class="muted">No locks — everyone rotates.</span>';
+ const w=[];const here=S.roster.filter(n=>g.present.includes(n));
+ [1,2].forEach(h=>{const ds=g.drives.filter((d,i)=>half(g,i)===h&&filled(d));if(!ds.length)return;
+  here.forEach(n=>{if(!ds.some(d=>Object.values(d.a).includes(n)))w.push(`${esc(n)} isn't playing offense in the ${h===1?'1st':'2nd'} half`)})});
+ if(here.length<6)w.push(`Only ${here.length} here — the WR2 spot is left open (5 can play).`);
+ $('ruleWarn').innerHTML=w.length?`<div class="box">${w.map(x=>`<p class="warn">⚠ ${x}</p>`).join('')}<p class="muted">League rule VIII.Q: a child can't be held out of a half (except injury or attitude).</p></div>`:'';
+ $('drives').innerHTML=g.drives.map((d,i)=>{
+  const st=d.done?'Played':i===ci?'Up now':'Planned';
+  const label=`Drive ${i+1} · ${half(g,i)===1?'1st':'2nd'} half`;
+  const tiles=POS.map(p=>{const n=d.a[p.k];return`<button class="tile ${p.c}${n?'':' empty'}" data-d="${i}" data-k="${p.k}"><small>${p.n}</small><span>${n?esc(n):'tap to pick'}</span></button>`}).join('');
+  const act=i===ci?`<div class="dact">${ci>0?'<button class="btn sm" data-undo>↶ Undo last drive</button>':''}<button class="btn go" data-done="${i}">Drive over ✓ next lineup</button></div>`:'';
+  return`<article class="drive${d.done?' done':''}${i===ci?' now':''}" id="dr${i}"><div class="dh"><b>${label}</b><span class="tag">${st}</span></div><div class="tiles">${tiles}</div><p class="sitrow">Sits: <b>${d.sit.length?d.sit.map(esc).join(', '):'—'}</b></p>${act}</article>`}).join('')
+  +`<div class="bar"><button class="btn sm" data-more>+ Add a drive</button>${ci<0?'<span class="muted">All drives played.</span>':''}</div>`;
+}
+function renderTrack(){
+ const inc=$('incPlan').checked;const o=counts(S.scope,inc);
+ $('scGame').setAttribute('aria-pressed',S.scope==='game');$('scSeason').setAttribute('aria-pressed',S.scope==='season');
+ const head=`<tr><th>Player</th>${POS.map(p=>`<th><i style="background:var(${p.v})"></i>${p.n}</th>`).join('')}<th>Sat</th><th>Played</th></tr>`;
+ const rows=S.roster.map(n=>{const r=o[n];const mx=Math.max(...POS.map(p=>r[p.k]));
+  return`<tr><td>${esc(n)}</td>${POS.map(p=>r[p.k]?`<td class="${r[p.k]===mx&&mx>1?'hi':''}">${r[p.k]}</td>`:'<td class="z">–</td>').join('')}<td>${r.sit||'<span class="muted">–</span>'}</td><td>${r.play}</td></tr>`}).join('');
+ $('tTable').innerHTML=`<thead>${head}</thead><tbody>${rows}</tbody>`;
+}
+function renderSetup(){
+ if(document.activeElement&&document.activeElement.closest('#rosterList'))return;
+ $('rosterList').innerHTML=S.roster.map((n,i)=>`<div class="rrow"><input value="${esc(n)}" data-ren="${i}" aria-label="Player name"><button class="btn sm" data-del="${i}" aria-label="Remove ${esc(n)}">✕</button></div>`).join('');
+ $('gameList').innerHTML=S.games.map(g=>{const p=g.drives.filter(d=>d.done).length;return`<div class="rrow"><span class="nm${g.id===S.cur?' cur':''}">${esc(g.name)} <span class="muted">· ${p} drive${p===1?'':'s'} played</span></span><button class="btn sm" data-open="${esc(g.id)}">Open</button>${S.games.length>1?`<button class="btn sm" data-gdel="${esc(g.id)}">${pendingDel===g.id?'Sure? Delete':'✕'}</button>`:''}</div>`}).join('');
+}
+let pendingDel=null;
+function render(){renderGames();renderPlan();renderTrack();renderSetup();
+ document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));
+ ['plan','track','setup'].forEach(t=>$('p-'+t).hidden=S.tab!==t)}
+
+/* picker */
+let pk=null;
+function openPick(i,k){const g=G(),d=g.drives[i],p=POS.find(x=>x.k===k),o=counts('game',false);pk={i,k};
+ $('shT').textContent=`Drive ${i+1}: ${p.n}`;$('shS').textContent='Number = drives at this spot so far this game. Picking someone already in this drive swaps them.';
+ const here=S.roster.filter(n=>g.present.includes(n));
+ const where=n=>{const e=Object.entries(d.a).find(([,v])=>v===n);return e?POS.find(x=>x.k===e[0]).n:d.sit.includes(n)?'sitting':''};
+ $('shList').innerHTML=here.map(n=>`<button class="pick${d.a[k]===n?' cur':''}" data-pick="${esc(n)}"><span>${esc(n)} <em>${esc(where(n))}</em></span><em>${o[n][k]}× here</em></button>`).join('')+(d.a[k]?`<button class="pick" data-pick=""><span>Leave empty</span></button>`:'');
+ $('sheet').hidden=false;$('shClose').focus()}
+function pick(n){const g=G(),d=g.drives[pk.i],k=pk.k,old=d.a[k]||'';
+ if(n){const other=Object.keys(d.a).find(x=>d.a[x]===n&&x!==k);
+  if(other){if(old)d.a[other]=old;else delete d.a[other]}
+  else if(d.sit.includes(n)){d.sit=d.sit.filter(x=>x!==n);if(old)d.sit.push(old)}
+  else if(old&&!d.sit.includes(old))d.sit.push(old);
+  d.a[k]=n}else{delete d.a[k];if(old)d.sit.push(old)}
+ $('sheet').hidden=true;save();render()}
+
+/* events */
+document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const g=G(),ds=t.dataset;
+ if(ds.t){S.tab=ds.t;save();render();return}
+ if(ds.k){openPick(+ds.d,ds.k);return}
+ if(ds.pick!==undefined){pick(ds.pick);return}
+ if(ds.done){g.drives[+ds.done].done=true;const nx=g.drives[+ds.done+1];if(nx&&!filled(nx))autoFill();save();render();const ci=cur(g);if(ci>=0)$('dr'+ci)?.scrollIntoView({behavior:'smooth',block:'start'});return}
+ if('undo' in ds){const ci=cur(g);const li=(ci<0?g.drives.length:ci)-1;if(li>=0)g.drives[li].done=false;save();render();return}
+ if('more' in ds){g.drives.push(newDrive());g.perHalf=Math.ceil(g.drives.length/2);save();render();return}
+ if(ds.pres){const n=ds.pres;g.present=g.present.includes(n)?g.present.filter(x=>x!==n):[...g.present,n];save();render();return}
+ if(ds.unlock){delete g.locks[ds.unlock];save();render();return}
+ if(ds.del){const n=S.roster[+ds.del];S.roster.splice(+ds.del,1);S.games.forEach(x=>x.present=x.present.filter(y=>y!==n));save();render();return}
+ if(ds.open){S.cur=ds.open;S.tab='plan';save();render();return}
+ if(ds.gdel){if(pendingDel!==ds.gdel){pendingDel=ds.gdel;renderSetup();return}S.games=S.games.filter(x=>x.id!==ds.gdel);if(S.cur===ds.gdel)S.cur=S.games[0].id;pendingDel=null;save();render();return}
+});
+$('autoBtn').onclick=autoFill;
+$('dMinus').onclick=()=>{const g=G();if(g.perHalf>1){g.perHalf--;fitDrives(g);save();render()}};
+$('dPlus').onclick=()=>{const g=G();g.perHalf++;fitDrives(g);save();render()};
+$('lockAdd').onclick=()=>{const g=G(),n=$('lockGirl').value,k=$('lockPos').value;Object.keys(g.locks).forEach(x=>{if(g.locks[x]===n)delete g.locks[x]});g.locks[k]=n;save();render();$('setBox').open=true};
+$('gameSel').onchange=e=>{S.cur=e.target.value;save();render()};
+$('scGame').onclick=()=>{S.scope='game';save();renderTrack()};
+$('scSeason').onclick=()=>{S.scope='season';save();renderTrack()};
+$('incPlan').onchange=renderTrack;
+$('shClose').onclick=()=>$('sheet').hidden=true;
+$('sheet').onclick=e=>{if(e.target.id==='sheet')$('sheet').hidden=true};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('sheet').hidden=true});
+document.addEventListener('change',e=>{const i=e.target.dataset.ren;if(i===undefined)return;const old=S.roster[+i],n=e.target.value.trim();if(!n||S.roster.includes(n))return render();
+ S.roster[+i]=n;S.games.forEach(g=>{g.present=g.present.map(x=>x===old?n:x);Object.keys(g.locks).forEach(k=>{if(g.locks[k]===old)g.locks[k]=n});g.drives.forEach(d=>{Object.keys(d.a).forEach(k=>{if(d.a[k]===old)d.a[k]=n});d.sit=d.sit.map(x=>x===old?n:x)})});save();render()});
+$('addGirl').onclick=()=>{const n=$('newGirl').value.trim();if(!n||S.roster.includes(n))return;S.roster.push(n);S.games.forEach(g=>{if(!g.drives.some(d=>d.done))g.present.push(n)});$('newGirl').value='';save();render()};
+$('addGame').onclick=()=>{const n=$('newGame').value.trim()||`Game ${S.games.length+1}`;const g=newGame(n,S.roster);S.games.push(g);S.cur=g.id;S.tab='plan';$('newGame').value='';save();render()};
+$('copyBtn').onclick=async()=>{const g=G();const txt=g.name+'\n'+g.drives.map((d,i)=>`Drive ${i+1}: `+POS.map(p=>`${p.n} ${d.a[p.k]||'—'}`).join(', ')+(d.sit.length?` | Sits: ${d.sit.join(', ')}`:'')).join('\n');
+ try{await navigator.clipboard.writeText(txt);$('copyMsg').textContent='Copied'}catch(e){$('copyMsg').textContent='Copy blocked here'}};
+$('goLiveBtn').onclick=()=>{dbReady=true;$('goLive').hidden=true;save()};
+$('goEmpty').onclick=()=>{const g=newGame('Game 1',[]);S.roster=[];S.games=[g];S.cur=g.id;S.tab='setup';dbReady=true;$('goLive').hidden=true;save();render()};
+$('gateForm').onsubmit=async e=>{e.preventDefault();const n=$('gName').value.trim(),p=$('gPass').value;
+ if(!n||p.length<4){$('gMsg').textContent='Enter the team name and a passcode of at least 4 characters.';return}
+ key=await teamKey(n,p);try{localStorage.setItem(TKEY,key)}catch(x){}$('gate').hidden=true;connect()};
+$('switchTeam').onclick=()=>{try{localStorage.removeItem(TKEY)}catch(x){}location.reload()};
+render();connect();
+}
+</script>
+</body></html>
