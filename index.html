@@ -200,7 +200,14 @@ try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 if(!S||!S.roster){const R=['Madeline','Reagan','Emilia','Emmy','Fiona','Gracie','Madi'];const g=newGame('Game 1 · Sun Dec 6',R);S={roster:R,games:[g],cur:g.id,tab:'plan',scope:'game'}}
 /* shared live copy in Firebase: teams/<key>/team/main {roster}, teams/<key>/games/<id>; this phone keeps a cache */
 // ▼ Paste your Firebase web config here (Firebase console → Project settings → Your apps)
-const FIREBASE_CONFIG={apiKey:'AIzaSyAAfUvNxc8d7zkJ674aXBIiT1Xq_aN1GNY'};
+const FIREBASE_CONFIG={
+  apiKey: "AIzaSyAAfUvNxc8d7zkJ674aXBIiT1Xq_aN1GNY",
+  authDomain: "odc-flag-football-rotation.firebaseapp.com",
+  projectId: "odc-flag-football-rotation",
+  storageBucket: "odc-flag-football-rotation.firebasestorage.app",
+  messagingSenderId: "881056096015",
+  appId: "1:881056096015:web:9023f446a99555b940687a"
+};
 // ▲
 const FB='https://www.gstatic.com/firebasejs/10.12.2/';
 const TKEY='odc-team-key';
