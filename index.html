@@ -83,6 +83,11 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
     <p class="muted">Auto-fill keeps locked girls in place and rotates everyone else evenly.</p>
   </details>
   <div id="ruleWarn"></div>
+  <details class="box" id="tallyBox" open>
+    <summary>Totals for this game — played + planned</summary>
+    <div class="scroll" style="margin-top:8px"><table id="tally"></table></div>
+    <p class="muted" style="margin:6px 0 0">Big number = every drive in the plan. Small ✓ = drives already played. <span class="lg z0">red</span> = no turn yet, <span class="lg hi2">orange</span> = more than her share.</p>
+  </details>
   <div id="drives"></div>
 </section>
 
@@ -110,6 +115,18 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
 .bench{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 0;padding:8px 10px;border-radius:12px;background:light-dark(#eef1ec,#223027)}
 .bench b{font-weight:900;margin-right:4px}
 .bench .chip{min-height:40px;background:var(--card)}
+.drive.done .dh b::before{content:"✓ ";color:var(--turf)}
+.drive.done .tag{background:var(--turf);color:#fff}
+.drive.done .field{filter:saturate(.55)}
+#tally td small{display:block;font-size:11px;font-weight:700;color:var(--mute);line-height:1}
+#tally{font-size:14px}
+#tally td{padding:6px 2px;font-weight:800}
+#tally th{font-size:12px;padding:6px 2px}
+#tally th:first-child,#tally td:first-child{padding-left:4px;max-width:76px;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:420px){#tally th i{display:none}#tally{font-size:13px}}
+#tally td.z0,.lg.z0{background:light-dark(#fde3e1,#4a2522)}
+#tally td.hi2,.lg.hi2{background:light-dark(#ffe6c7,#4a3518)}
+.lg{padding:0 4px;border-radius:4px}
 .dact{display:flex;gap:8px;margin:12px 0 0;flex-wrap:wrap}
 .dact .btn{flex:1}
 @media(max-width:420px){.pm span{font-size:13px}.now .pm span{font-size:14px}.pm i{width:40px;height:40px}.now .pm i{width:44px;height:44px}}
@@ -322,6 +339,7 @@ function renderPlan(){
   here.forEach(n=>{if(!ds.some(d=>Object.values(d.a).includes(n)))w.push(`${esc(n)} isn't playing offense in the ${h===1?'1st':'2nd'} half`)})});
  if(here.length<6)w.push(`Only ${here.length} here — the WR2 spot is left open (5 can play).`);
  $('ruleWarn').innerHTML=w.length?`<div class="box">${w.map(x=>`<p class="warn">⚠ ${x}</p>`).join('')}<p class="muted">League rule VIII.Q: a child can't be held out of a half (except injury or attitude).</p></div>`:'';
+ renderTally(g);
  $('drives').innerHTML=g.drives.map((d,i)=>{
   const st=d.done?'Played':i===ci?'Up now':'Planned';
   const label=`Drive ${i+1} · ${half(g,i)===1?'1st':'2nd'} half`;
@@ -330,6 +348,15 @@ function renderPlan(){
   return`<article class="drive${d.done?' done':''}${i===ci?' now':''}" id="dr${i}"><div class="dh"><b>${label}</b><span class="tag">${st}</span></div>${tiles}<div class="bench"><b>Bench</b>${d.sit.length?d.sit.map(n=>`<button class="chip" data-bd="${i}" data-bn="${esc(n)}">${esc(n)}</button>`).join(''):'<span class="muted">Nobody — everyone here is on the field</span>'}</div>${act}</article>`}).join('')
   +`<div class="bar"><button class="btn sm" data-more>+ Add a drive</button>${ci<0?'<span class="muted">All drives played.</span>':''}</div>`;
 }
+function renderTally(g){
+ const all=counts('game',true),pl=counts('game',false),here=S.roster.filter(n=>g.present.includes(n));
+ if(!here.length){$('tally').innerHTML='';return}
+ const used=g.drives.filter(filled),fair={};
+ POS.forEach(p=>fair[p.k]=used.filter(d=>d.a[p.k]).length/here.length);
+ fair.sit=used.reduce((a,d)=>a+d.sit.length,0)/here.length;
+ const cell=(n,k)=>{const v=all[n][k],c=v===0&&fair[k]>=1?'z0':v>Math.ceil(fair[k])?'hi2':'';return`<td class="${c}">${v}${pl[n][k]?`<small>✓${pl[n][k]}</small>`:''}</td>`};
+ $('tally').innerHTML=`<thead><tr><th>Player</th>${POS.map(p=>`<th><i style="background:var(${p.v})"></i>${p.n}</th>`).join('')}<th>Bench</th></tr></thead><tbody>`+
+  here.map(n=>`<tr><td>${esc(n)}</td>${POS.map(p=>cell(n,p.k)).join('')}${cell(n,'sit')}</tr>`).join('')+'</tbody>'}
 function renderTrack(){
  const inc=$('incPlan').checked;const o=counts(S.scope,inc);
  $('scGame').setAttribute('aria-pressed',S.scope==='game');$('scSeason').setAttribute('aria-pressed',S.scope==='season');
