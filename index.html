@@ -94,19 +94,25 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
 .dh b{font-size:18px;font-weight:900}
 .tag{font-size:13px;font-weight:800;padding:3px 10px;border-radius:999px;background:var(--line)}
 .now .tag{background:var(--turf);color:#fff}
-.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.tile{border:0;border-radius:14px;padding:8px 10px 10px;text-align:left;color:#fff;min-height:72px;display:flex;flex-direction:column;justify-content:space-between;box-shadow:inset 0 -4px 0 rgba(0,0,0,.18)}
-.now .tile{min-height:92px}
-.tile small{font-size:13px;font-weight:800;opacity:.92;line-height:1.1}
-.tile span{font-size:18px;font-weight:900;line-height:1.1;overflow-wrap:anywhere}
-.now .tile span{font-size:22px}
-.tile.empty span{opacity:.75;font-style:italic;font-weight:700}
-.t-bee{background:var(--bee);color:#2b2300}.t-uni{background:var(--uni)}.t-frog{background:var(--frog)}.t-shark{background:var(--shark)}.t-tiger{background:var(--tiger);color:#2b1400}.t-fla{background:var(--fla)}
-.sitrow{margin:10px 0 0;font-size:15px}
-.sitrow b{font-weight:900}
+.field{position:relative;height:300px;border-radius:14px;overflow:hidden;background:repeating-linear-gradient(180deg,transparent 0 58px,rgba(255,255,255,.13) 58px 60px),linear-gradient(#34924f,#277b42)}
+.now .field{height:340px}
+.los{position:absolute;left:0;right:0;top:18%;border-top:3px solid rgba(255,255,255,.9)}
+.los span{position:absolute;left:8px;top:2px;font-size:12px;font-weight:800;color:rgba(255,255,255,.85)}
+.dir{position:absolute;right:8px;top:6px;font-size:12px;font-weight:800;color:rgba(255,255,255,.85)}
+.pm{position:absolute;transform:translate(-50%,-22px);display:flex;flex-direction:column;align-items:center;gap:2px;border:0;background:none;padding:0;color:#fff;min-width:44px}
+.pm i{font-style:normal;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:900;color:#fff;border:3px solid #fff;box-shadow:0 3px 6px rgba(0,0,0,.35)}
+.now .pm i{width:50px;height:50px;font-size:15px}
+.pm span{font-size:14px;font-weight:900;line-height:1.1;background:rgba(0,0,0,.45);padding:2px 6px;border-radius:6px;white-space:nowrap}
+.now .pm span{font-size:16px}
+.pm.empty i{border-style:dashed;opacity:.8}
+.pm.empty span{font-style:italic;font-weight:700}
+.t-bee{background:var(--bee);color:#2b2300!important}.t-uni{background:var(--uni)}.t-frog{background:var(--frog)}.t-shark{background:var(--shark)}.t-tiger{background:var(--tiger);color:#2b1400!important}.t-fla{background:var(--fla)}
+.bench{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 0;padding:8px 10px;border-radius:12px;background:light-dark(#eef1ec,#223027)}
+.bench b{font-weight:900;margin-right:4px}
+.bench .chip{min-height:40px;background:var(--card)}
 .dact{display:flex;gap:8px;margin:12px 0 0;flex-wrap:wrap}
 .dact .btn{flex:1}
-@media(max-width:420px){.tiles{gap:6px}.tile{padding:7px 8px}.tile span{font-size:16px}.now .tile span{font-size:19px}}
+@media(max-width:420px){.pm span{font-size:13px}.now .pm span{font-size:14px}.pm i{width:40px;height:40px}.now .pm i{width:44px;height:44px}}
 </style>
 
 <section class="panel" id="p-track" hidden>
@@ -183,12 +189,12 @@ tr.tot td{font-weight:900}
 <script>
 {
 const POS=[
- {k:'bee',n:'QB',c:'t-bee',v:'--bee'},
- {k:'uni',n:'Center',c:'t-uni',v:'--uni'},
- {k:'frog',n:'RB1',c:'t-frog',v:'--frog'},
- {k:'shark',n:'RB2',c:'t-shark',v:'--shark'},
- {k:'tiger',n:'WR1',c:'t-tiger',v:'--tiger'},
- {k:'fla',n:'WR2',c:'t-fla',v:'--fla'}];
+ {k:'bee',x:160,y:124,n:'QB',c:'t-bee',v:'--bee'},
+ {k:'uni',x:160,y:104,n:'C',c:'t-uni',v:'--uni'},
+ {k:'frog',x:188,y:158,n:'RB1',c:'t-frog',v:'--frog'},
+ {k:'shark',x:132,y:158,n:'RB2',c:'t-shark',v:'--shark'},
+ {k:'tiger',x:245,y:140,n:'WR1',c:'t-tiger',v:'--tiger'},
+ {k:'fla',x:280,y:104,n:'WR2',c:'t-fla',v:'--fla'}];
 const KEY='odc-offense-rotation-v1';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
@@ -218,7 +224,7 @@ async function flush(path){busy[path]=true;setSync('Saving…');
  try{while(q[path]!==undefined){const d=q[path];delete q[path];if(d===null)await db.del(path);else await db.set(path,d)}setSync('Live · saved')}
  catch(e){delete q[path];setSync(e&&e.code==='permission-denied'?'Not allowed — check the Firebase rules':'Not saved — check signal and try again')}
  busy[path]=false}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+function save(){normalize();try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
  if(!dbReady)return;
  const r=JSON.stringify(S.roster);if(r!==teamSynced){teamSynced=r;put('team/main',{roster:S.roster})}
  const ids=new Set();
@@ -262,6 +268,8 @@ function fitDrives(g){const n=g.perHalf*2;while(g.drives.length<n)g.drives.push(
 const half=(g,i)=>i<g.perHalf?1:2;
 const cur=g=>g.drives.findIndex(d=>!d.done);
 const filled=d=>POS.some(p=>d.a[p.k]);
+const sitFor=(g,d)=>S.roster.filter(n=>g.present.includes(n)&&!Object.values(d.a).includes(n));
+function normalize(){S.games.forEach(g=>g.drives.forEach(d=>{if(!d.done)d.sit=sitFor(g,d)}))}
 
 /* counts: per girl per spot */
 function blank(){const o={};S.roster.forEach(n=>{o[n]={sit:0,play:0};POS.forEach(p=>o[n][p.k]=0)});return o}
@@ -317,9 +325,9 @@ function renderPlan(){
  $('drives').innerHTML=g.drives.map((d,i)=>{
   const st=d.done?'Played':i===ci?'Up now':'Planned';
   const label=`Drive ${i+1} · ${half(g,i)===1?'1st':'2nd'} half`;
-  const tiles=POS.map(p=>{const n=d.a[p.k];return`<button class="tile ${p.c}${n?'':' empty'}" data-d="${i}" data-k="${p.k}"><small>${p.n}</small><span>${n?esc(n):'tap to pick'}</span></button>`}).join('');
+  const tiles=`<div class="field"><div class="los"><span>LOS</span></div><span class="dir">offense ↑</span>`+POS.map(p=>{const n=d.a[p.k];return`<button class="pm${n?'':' empty'}" style="left:${((p.x-95)/215*100).toFixed(1)}%;top:${((p.y-82)/100*100).toFixed(1)}%" data-d="${i}" data-k="${p.k}" aria-label="${p.n}: ${n?esc(n):'empty'}"><i class="${p.c}">${p.n}</i><span>${n?esc(n):'tap'}</span></button>`}).join('')+`</div>`;
   const act=i===ci?`<div class="dact">${ci>0?'<button class="btn sm" data-undo>↶ Undo last drive</button>':''}<button class="btn go" data-done="${i}">Drive over ✓ next lineup</button></div>`:'';
-  return`<article class="drive${d.done?' done':''}${i===ci?' now':''}" id="dr${i}"><div class="dh"><b>${label}</b><span class="tag">${st}</span></div><div class="tiles">${tiles}</div><p class="sitrow">Sits: <b>${d.sit.length?d.sit.map(esc).join(', '):'—'}</b></p>${act}</article>`}).join('')
+  return`<article class="drive${d.done?' done':''}${i===ci?' now':''}" id="dr${i}"><div class="dh"><b>${label}</b><span class="tag">${st}</span></div>${tiles}<div class="bench"><b>Bench</b>${d.sit.length?d.sit.map(n=>`<button class="chip" data-bd="${i}" data-bn="${esc(n)}">${esc(n)}</button>`).join(''):'<span class="muted">Nobody — everyone here is on the field</span>'}</div>${act}</article>`}).join('')
   +`<div class="bar"><button class="btn sm" data-more>+ Add a drive</button>${ci<0?'<span class="muted">All drives played.</span>':''}</div>`;
 }
 function renderTrack(){
@@ -336,7 +344,7 @@ function renderSetup(){
  $('gameList').innerHTML=S.games.map(g=>{const p=g.drives.filter(d=>d.done).length;return`<div class="rrow"><span class="nm${g.id===S.cur?' cur':''}">${esc(g.name)} <span class="muted">· ${p} drive${p===1?'':'s'} played</span></span><button class="btn sm" data-open="${esc(g.id)}">Open</button>${S.games.length>1?`<button class="btn sm" data-gdel="${esc(g.id)}">${pendingDel===g.id?'Sure? Delete':'✕'}</button>`:''}</div>`}).join('');
 }
 let pendingDel=null;
-function render(){renderGames();renderPlan();renderTrack();renderSetup();
+function render(){normalize();renderGames();renderPlan();renderTrack();renderSetup();
  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===S.tab));
  ['plan','track','setup'].forEach(t=>$('p-'+t).hidden=S.tab!==t)}
 
@@ -345,21 +353,25 @@ let pk=null;
 function openPick(i,k){const g=G(),d=g.drives[i],p=POS.find(x=>x.k===k),o=counts('game',false);pk={i,k};
  $('shT').textContent=`Drive ${i+1}: ${p.n}`;$('shS').textContent='Number = drives at this spot so far this game. Picking someone already in this drive swaps them.';
  const here=S.roster.filter(n=>g.present.includes(n));
- const where=n=>{const e=Object.entries(d.a).find(([,v])=>v===n);return e?POS.find(x=>x.k===e[0]).n:d.sit.includes(n)?'sitting':''};
- $('shList').innerHTML=here.map(n=>`<button class="pick${d.a[k]===n?' cur':''}" data-pick="${esc(n)}"><span>${esc(n)} <em>${esc(where(n))}</em></span><em>${o[n][k]}× here</em></button>`).join('')+(d.a[k]?`<button class="pick" data-pick=""><span>Leave empty</span></button>`:'');
+ const where=n=>{const e=Object.entries(d.a).find(([,v])=>v===n);return e?'at '+POS.find(x=>x.k===e[0]).n:'bench'};
+ $('shList').innerHTML=here.map(n=>`<button class="pick${d.a[k]===n?' cur':''}" data-pick="${esc(n)}"><span>${esc(n)} <em>${esc(where(n))}</em></span><em>${o[n][k]}× here</em></button>`).join('')+(d.a[k]?`<button class="pick" data-pick=""><span>Move ${esc(d.a[k])} to the bench</span></button>`:'');
  $('sheet').hidden=false;$('shClose').focus()}
 function pick(n){const g=G(),d=g.drives[pk.i],k=pk.k,old=d.a[k]||'';
  if(n){const other=Object.keys(d.a).find(x=>d.a[x]===n&&x!==k);
   if(other){if(old)d.a[other]=old;else delete d.a[other]}
-  else if(d.sit.includes(n)){d.sit=d.sit.filter(x=>x!==n);if(old)d.sit.push(old)}
-  else if(old&&!d.sit.includes(old))d.sit.push(old);
-  d.a[k]=n}else{delete d.a[k];if(old)d.sit.push(old)}
- $('sheet').hidden=true;save();render()}
+  d.a[k]=n}else delete d.a[k];
+ d.sit=sitFor(g,d);$('sheet').hidden=true;save();render()}
+function openBench(i,n){const g=G(),d=g.drives[i],o=counts('game',false);pk={i,bench:n};
+ $('shT').textContent=`Drive ${i+1}: put ${n} in at…`;$('shS').textContent='Whoever is there now moves to the bench. Number = drives she has played at that spot this game.';
+ $('shList').innerHTML=POS.map(p=>`<button class="pick" data-bpos="${p.k}"><span>${p.n} <em>${d.a[p.k]?esc(d.a[p.k])+' → bench':'open'}</em></span><em>${o[n]?o[n][p.k]:0}× here</em></button>`).join('');
+ $('sheet').hidden=false;$('shClose').focus()}
 
 /* events */
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const g=G(),ds=t.dataset;
  if(ds.t){S.tab=ds.t;save();render();return}
  if(ds.k){openPick(+ds.d,ds.k);return}
+ if(ds.bn!==undefined){openBench(+ds.bd,ds.bn);return}
+ if(ds.bpos){const d=g.drives[pk.i];d.a[ds.bpos]=pk.bench;d.sit=sitFor(g,d);$('sheet').hidden=true;save();render();return}
  if(ds.pick!==undefined){pick(ds.pick);return}
  if(ds.done){g.drives[+ds.done].done=true;const nx=g.drives[+ds.done+1];if(nx&&!filled(nx))autoFill();save();render();const ci=cur(g);if(ci>=0)$('dr'+ci)?.scrollIntoView({behavior:'smooth',block:'start'});return}
  if('undo' in ds){const ci=cur(g);const li=(ci<0?g.drives.length:ci)-1;if(li>=0)g.drives[li].done=false;save();render();return}
@@ -385,7 +397,7 @@ document.addEventListener('change',e=>{const i=e.target.dataset.ren;if(i===undef
  S.roster[+i]=n;S.games.forEach(g=>{g.present=g.present.map(x=>x===old?n:x);Object.keys(g.locks).forEach(k=>{if(g.locks[k]===old)g.locks[k]=n});g.drives.forEach(d=>{Object.keys(d.a).forEach(k=>{if(d.a[k]===old)d.a[k]=n});d.sit=d.sit.map(x=>x===old?n:x)})});save();render()});
 $('addGirl').onclick=()=>{const n=$('newGirl').value.trim();if(!n||S.roster.includes(n))return;S.roster.push(n);S.games.forEach(g=>{if(!g.drives.some(d=>d.done))g.present.push(n)});$('newGirl').value='';save();render()};
 $('addGame').onclick=()=>{const n=$('newGame').value.trim()||`Game ${S.games.length+1}`;const g=newGame(n,S.roster);S.games.push(g);S.cur=g.id;S.tab='plan';$('newGame').value='';save();render()};
-$('copyBtn').onclick=async()=>{const g=G();const txt=g.name+'\n'+g.drives.map((d,i)=>`Drive ${i+1}: `+POS.map(p=>`${p.n} ${d.a[p.k]||'—'}`).join(', ')+(d.sit.length?` | Sits: ${d.sit.join(', ')}`:'')).join('\n');
+$('copyBtn').onclick=async()=>{const g=G();const txt=g.name+'\n'+g.drives.map((d,i)=>`Drive ${i+1}: `+POS.map(p=>`${p.n} ${d.a[p.k]||'—'}`).join(', ')+(d.sit.length?` | Bench: ${d.sit.join(', ')}`:'')).join('\n');
  try{await navigator.clipboard.writeText(txt);$('copyMsg').textContent='Copied'}catch(e){$('copyMsg').textContent='Copy blocked here'}};
 $('goLiveBtn').onclick=()=>{dbReady=true;$('goLive').hidden=true;save()};
 $('goEmpty').onclick=()=>{const g=newGame('Game 1',[]);S.roster=[];S.games=[g];S.cur=g.id;S.tab='setup';dbReady=true;$('goLive').hidden=true;save();render()};
