@@ -127,6 +127,12 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
 #tally td.z0,.lg.z0{background:light-dark(#fde3e1,#4a2522)}
 #tally td.hi2,.lg.hi2{background:light-dark(#ffe6c7,#4a3518)}
 .lg{padding:0 4px;border-radius:4px}
+.defb{border:2px dashed var(--line);border-radius:18px;padding:10px 12px;margin:0 0 12px;background:transparent}
+.defb .dh{margin:0 0 6px}.defb .dh b{font-size:16px}
+.defb .bench{margin:0}
+.defb.now{border:3px solid var(--shark);border-style:solid}
+.defb.now .tag{background:var(--shark);color:#fff}
+.defb.done{opacity:.72}.defb.done .dh b::before{content:"✓ ";color:var(--turf)}.defb.done .tag{background:var(--turf);color:#fff}
 .plays{margin:10px 0 0}
 .ph{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 4px}
 .ph b{font-weight:900}
@@ -231,6 +237,8 @@ const PLAYS=[['Frog','r'],['Shark','r'],['Tiger','r'],['Bumble Bee','q'],['Unico
  ['Rainbow Flamingo','p'],['Rainbow Unicorn','p'],['Rainbow Shark','p'],['Rainbow Tiger','p'],['Rainbow Frog','r'],['Mud Flamingo','r'],['Mud Shark','r'],['Mud Tiger','r'],['Mud Bee','q'],['Mud Flamingo Reverse','r'],['Punt','k']];
 const PTYPE=Object.fromEntries(PLAYS);
 const OUTS=['Good','Bad','Midfield','TD','Penalty'];
+const CARRY={'Frog':['frog'],'Shark':['shark'],'Tiger':['tiger'],'Bumble Bee':['bee'],'Unicorn':['uni'],'Flamingo':['fla'],'Tiger Pass':['tiger'],'Shark Pass':['shark'],'Tiger Reverse':['tiger','fla'],
+ 'Rainbow Flamingo':['fla'],'Rainbow Unicorn':['uni'],'Rainbow Shark':['shark'],'Rainbow Tiger':['tiger'],'Rainbow Frog':['frog'],'Mud Flamingo':['fla'],'Mud Shark':['shark'],'Mud Tiger':['tiger'],'Mud Bee':['bee'],'Mud Flamingo Reverse':['fla','tiger']};
 function newGame(name,roster){return{id:uid(),created:Date.now(),name,perHalf:4,present:[...roster],locks:{},drives:Array.from({length:8},newDrive)}}
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
@@ -299,8 +307,14 @@ function fitDrives(g){const n=g.perHalf*2;while(g.drives.length<n)g.drives.push(
 const half=(g,i)=>i<g.perHalf?1:2;
 const cur=g=>g.drives.findIndex(d=>!d.done);
 const filled=d=>POS.some(p=>d.a[p.k]);
-const sitFor=(g,d)=>S.roster.filter(n=>g.present.includes(n)&&!Object.values(d.a).includes(n));
-function normalize(){S.games.forEach(g=>g.drives.forEach(d=>{if(!d.done)d.sit=sitFor(g,d);if(!Array.isArray(d.plays))d.plays=Array.from({length:4},()=>({p:'',o:''}))}))}
+const sitFor=(g,d)=>!filled(d)?[]:S.roster.filter(n=>g.present.includes(n)&&!Object.values(d.a).includes(n));
+function normDefs(g){if(!Array.isArray(g.defs))g.defs=[];
+ while(g.defs.length<g.drives.length+1)g.defs.push({sit:[],done:false});
+ while(g.defs.length>g.drives.length+1&&!g.defs[g.defs.length-1].done)g.defs.pop();
+ g.defs.forEach(df=>{if(!Array.isArray(df.sit))df.sit=[];if(!df.done)df.sit=df.sit.filter(n=>g.present.includes(n))})}
+function curDef(g){if(!g.drives.some(d=>d.done))return g.defs[0]&&g.defs[0].sit.length&&!g.defs[0].done?0:-1;
+ for(let j=1;j<g.defs.length;j++){if(g.drives[j-1]&&g.drives[j-1].done&&!g.defs[j].done&&(j>=g.drives.length||!g.drives[j].done))return j}return -1}
+function normalize(){S.games.forEach(g=>{normDefs(g);g.drives.forEach(d=>{if(!d.done)d.sit=sitFor(g,d);if(!Array.isArray(d.plays))d.plays=Array.from({length:4},()=>({p:'',o:''}))})})}
 function playLog(d,i){let down=0,runs=0,sneak=false;const rows=d.plays.map((x,j)=>{down++;const lab=['1st','2nd','3rd','4th'][down-1]||down+'th';
   const t=PTYPE[x.p],pen=x.o==='Penalty';if(!pen&&(t==='r'||t==='q'))runs++;if(!pen&&t==='q')sneak=true;
   const row=`<div class="prow"><span class="dn">${lab}</span><select data-pl="${i}:${j}" data-f="p" aria-label="${lab} down play"><option value="">Play…</option>${PLAYS.map(([n,t])=>`<option${x.p===n?' selected':''}>${n}</option>`).join('')}</select><select data-pl="${i}:${j}" data-f="o" aria-label="${lab} down result"><option value="">Result…</option>${OUTS.map(o=>`<option${x.o===o?' selected':''}>${o}</option>`).join('')}</select><button class="btn sm x" data-pdel="${i}:${j}" aria-label="Remove ${lab} down">✕</button></div>`;
@@ -309,16 +323,18 @@ function playLog(d,i){let down=0,runs=0,sneak=false;const rows=d.plays.map((x,j)
  return`<div class="plays"><div class="ph"><b>Plays</b><span class="rc${warn}">Runs this set: ${runs} of 3${sneak?' · QB sneak used':''}</span></div>${rows}<button class="btn sm" data-padd="${i}">+ Add a play</button></div>`}
 
 /* counts: per girl per spot */
-function blank(){const o={};S.roster.forEach(n=>{o[n]={sit:0,play:0};POS.forEach(p=>o[n][p.k]=0)});return o}
-function addDrive(o,d){POS.forEach(p=>{const n=d.a[p.k];if(n&&o[n]){o[n][p.k]++;o[n].play++}});d.sit.forEach(n=>{if(o[n])o[n].sit++})}
-function counts(scope,incPlan){const o=blank();const gs=scope==='season'?S.games:[G()];gs.forEach(g=>g.drives.forEach(d=>{if(d.done||incPlan)addDrive(o,d)}));return o}
+function blank(){const o={};S.roster.forEach(n=>{o[n]={sit:0,play:0,touch:0};POS.forEach(p=>o[n][p.k]=0)});return o}
+function addDrive(o,d){POS.forEach(p=>{const n=d.a[p.k];if(n&&o[n]){o[n][p.k]++;o[n].play++}});d.sit.forEach(n=>{if(o[n])o[n].sit++});
+ (d.plays||[]).forEach(x=>{if(x.o==='Penalty')return;(CARRY[x.p]||[]).forEach(k=>{const n=d.a[k];if(n&&o[n])o[n].touch++})})}
+function addDef(o,df){df.sit.forEach(n=>{if(o[n])o[n].sit++})}
+function counts(scope,incPlan){const o=blank();const gs=scope==='season'?S.games:[G()];gs.forEach(g=>{g.drives.forEach(d=>{if(d.done||incPlan)addDrive(o,d)});(g.defs||[]).forEach(df=>{if(df.done||incPlan)addDef(o,df)})});return o}
 
 /* auto-fill every drive not yet played, balancing spots and sits */
 function autoFill(){
  const g=G();const start=cur(g);if(start<0)return;
  const gc=blank(),sc=blank();
- S.games.forEach(x=>{if(x.id!==g.id)x.drives.forEach(d=>d.done&&addDrive(sc,d))});
- g.drives.forEach(d=>d.done&&addDrive(gc,d));
+ normDefs(g);S.games.forEach(x=>{if(x.id!==g.id){x.drives.forEach(d=>d.done&&addDrive(sc,d));(x.defs||[]).forEach(df=>df.done&&addDef(sc,df))}});
+ g.drives.forEach(d=>d.done&&addDrive(gc,d));g.defs.forEach(df=>df.done&&addDef(gc,df));
  const here=S.roster.filter(n=>g.present.includes(n));
  let last={};const prev=g.drives[start-1];
  if(prev){POS.forEach(p=>{if(prev.a[p.k])last[prev.a[p.k]]=p.k});prev.sit.forEach(n=>last[n]='sit')}
@@ -339,15 +355,21 @@ function autoFill(){
     used[si]=true;asg[gi]=spots[si];dfs(gi+1,c+cost(pool[gi],spots[si]));used[si]=false}})(0,0);
   last={};Object.entries(d.a).forEach(([k,n])=>last[n]=k);
   pool.forEach((n,j)=>{const s=best[j];if(s==='sit')d.sit.push(n);else d.a[s]=n;last[n]=s});
+  d.plays=g.drives[i].plays&&g.drives[i].plays.some(x=>x.p||x.o)?g.drives[i].plays:d.plays;
   addDrive(gc,d);g.drives[i]=d;
  }
+ const need=Math.max(0,here.length-6);
+ for(let j=1;j<g.defs.length;j++){const df=g.defs[j];if(df.done)continue;
+  const near=[...(g.drives[j-1]||{sit:[]}).sit,...(g.drives[j]||{sit:[]}).sit];
+  df.sit=[...here].map(n=>[n,10*gc[n].sit+sc[n].sit+(near.includes(n)?25:0)+Math.random()]).sort((a,b)=>a[1]-b[1]).slice(0,need).map(x=>x[0]);
+  addDef(gc,df)}
  save();render();
 }
 
 /* rendering */
 function renderGames(){$('gameSel').innerHTML=S.games.map(g=>`<option value="${esc(g.id)}"${g.id===S.cur?' selected':''}>${esc(g.name)}</option>`).join('')}
 function renderPlan(){
- const g=G();fitDrives(g);const ci=cur(g);
+ const g=G();fitDrives(g);normDefs(g);const ci=cur(g),cd=curDef(g);
  $('dCount').textContent=g.perHalf;
  $('presentChips').innerHTML=S.roster.map(n=>`<button class="chip${g.present.includes(n)?'':' out'}" aria-pressed="${g.present.includes(n)}" data-pres="${esc(n)}">${esc(n)}</button>`).join('');
  $('lockGirl').innerHTML=S.roster.map(n=>`<option>${esc(n)}</option>`).join('');
@@ -361,28 +383,35 @@ function renderPlan(){
  $('ruleWarn').innerHTML=w.length?`<div class="box">${w.map(x=>`<p class="warn">⚠ ${x}</p>`).join('')}<p class="muted">League rule VIII.Q: a child can't be held out of a half (except injury or attitude).</p></div>`:'';
  renderTally(g);
  $('drives').innerHTML=g.drives.map((d,i)=>{
-  const st=d.done?'Played':i===ci?'Up now':'Planned';
+  const st=d.done?'Played':i===ci?(cd===i?'Next':'Up now'):'Planned';const now=i===ci&&cd!==i;
   const label=`Drive ${i+1} · ${half(g,i)===1?'1st':'2nd'} half`;
   const tiles=`<div class="field"><div class="los"><span>LOS</span></div><span class="dir">offense ↑</span>`+POS.map(p=>{const n=d.a[p.k];return`<button class="pm${n?'':' empty'}" style="left:${((p.x-95)/215*100).toFixed(1)}%;top:${((p.y-82)/100*100).toFixed(1)}%" data-d="${i}" data-k="${p.k}" aria-label="${p.n}: ${n?esc(n):'empty'}"><i class="${p.c}">${p.n}</i><span>${n?esc(n):'tap'}</span></button>`}).join('')+`</div>`;
   const act=i===ci?`<div class="dact">${ci>0?'<button class="btn sm" data-undo>↶ Undo last drive</button>':''}<button class="btn go" data-done="${i}">Drive over ✓ next lineup</button></div>`:'';
-  return`<article class="drive${d.done?' done':''}${i===ci?' now':''}" id="dr${i}"><div class="dh"><b>${label}</b><span class="tag">${st}</span></div>${tiles}<div class="bench"><b>Bench</b>${d.sit.length?d.sit.map(n=>`<button class="chip" data-bd="${i}" data-bn="${esc(n)}">${esc(n)}</button>`).join(''):'<span class="muted">Nobody — everyone here is on the field</span>'}</div>${playLog(d,i)}${act}</article>`}).join('')
-  +`<div class="bar"><button class="btn sm" data-more>+ Add a drive</button>${ci<0?'<span class="muted">All drives played.</span>':''}</div>`;
+  return defBlock(g,i,cd,here)+`<article class="drive${d.done?' done':''}${now?' now':''}" id="dr${i}"><div class="dh"><b>${label}</b><span class="tag">${st}</span></div>${tiles}<div class="bench"><b>Bench</b>${d.sit.length?d.sit.map(n=>`<button class="chip" data-bd="${i}" data-bn="${esc(n)}">${esc(n)}</button>`).join(''):'<span class="muted">Nobody — everyone here is on the field</span>'}</div>${playLog(d,i)}${act}</article>`}).join('')
+  +defBlock(g,g.drives.length,cd,here)+`<div class="bar"><button class="btn sm" data-more>+ Add a drive</button>${ci<0?'<span class="muted">All drives played.</span>':''}</div>`;
 }
+function defBlock(g,j,cd,here){const df=g.defs[j];if(!df)return'';const need=Math.max(0,here.length-6);
+ const st=df.done?'Played':j===cd?'On the field now':'Planned';
+ const lab=j===0?'Defense · only if we start on defense':`Defense · after drive ${j}`;
+ const note=df.sit.length<need&&(j>0||df.sit.length)?`<p class="warn">${need-df.sit.length} more need${need-df.sit.length===1?'s':''} to sit — only 6 play</p>`:'';
+ return`<section class="defb${df.done?' done':''}${j===cd?' now':''}" id="df${j}"><div class="dh"><b>${lab}</b><span class="tag">${st}</span></div>
+ <div class="bench"><b>Bench</b>${df.sit.map(n=>`<button class="chip" data-dfr="${j}" data-dn="${esc(n)}" aria-label="Put ${esc(n)} back in">${esc(n)} ✕</button>`).join('')}<button class="chip" data-dfa="${j}">+ Sit someone</button></div>${note}
+ ${j===cd?`<div class="dact"><button class="btn go" data-ddone="${j}">Defense over ✓</button></div>`:''}</section>`}
 function renderTally(g){
  const all=counts('game',true),pl=counts('game',false),here=S.roster.filter(n=>g.present.includes(n));
  if(!here.length){$('tally').innerHTML='';return}
  const used=g.drives.filter(filled),fair={};
  POS.forEach(p=>fair[p.k]=used.filter(d=>d.a[p.k]).length/here.length);
- fair.sit=used.reduce((a,d)=>a+d.sit.length,0)/here.length;
+ fair.sit=(used.reduce((a,d)=>a+d.sit.length,0)+g.defs.reduce((a,df)=>a+df.sit.length,0))/here.length;
  const cell=(n,k)=>{const v=all[n][k],c=v===0&&fair[k]>=1?'z0':v>Math.ceil(fair[k])?'hi2':'';return`<td class="${c}">${v}${pl[n][k]?`<small>✓${pl[n][k]}</small>`:''}</td>`};
- $('tally').innerHTML=`<thead><tr><th>Player</th>${POS.map(p=>`<th><i style="background:var(${p.v})"></i>${p.n}</th>`).join('')}<th>Bench</th></tr></thead><tbody>`+
-  here.map(n=>`<tr><td>${esc(n)}</td>${POS.map(p=>cell(n,p.k)).join('')}${cell(n,'sit')}</tr>`).join('')+'</tbody>'}
+ $('tally').innerHTML=`<thead><tr><th>Player</th>${POS.map(p=>`<th><i style="background:var(${p.v})"></i>${p.n}</th>`).join('')}<th>Bench</th><th>Ball</th></tr></thead><tbody>`+
+  here.map(n=>`<tr><td>${esc(n)}</td>${POS.map(p=>cell(n,p.k)).join('')}${cell(n,'sit')}<td>${all[n].touch||'–'}</td></tr>`).join('')+'</tbody>'}
 function renderTrack(){
  const inc=$('incPlan').checked;const o=counts(S.scope,inc);
  $('scGame').setAttribute('aria-pressed',S.scope==='game');$('scSeason').setAttribute('aria-pressed',S.scope==='season');
- const head=`<tr><th>Player</th>${POS.map(p=>`<th><i style="background:var(${p.v})"></i>${p.n}</th>`).join('')}<th>Sat</th><th>Played</th></tr>`;
+ const head=`<tr><th>Player</th>${POS.map(p=>`<th><i style="background:var(${p.v})"></i>${p.n}</th>`).join('')}<th>Bench</th><th>Played</th><th>Ball</th></tr>`;
  const rows=S.roster.map(n=>{const r=o[n];const mx=Math.max(...POS.map(p=>r[p.k]));
-  return`<tr><td>${esc(n)}</td>${POS.map(p=>r[p.k]?`<td class="${r[p.k]===mx&&mx>1?'hi':''}">${r[p.k]}</td>`:'<td class="z">–</td>').join('')}<td>${r.sit||'<span class="muted">–</span>'}</td><td>${r.play}</td></tr>`}).join('');
+  return`<tr><td>${esc(n)}</td>${POS.map(p=>r[p.k]?`<td class="${r[p.k]===mx&&mx>1?'hi':''}">${r[p.k]}</td>`:'<td class="z">–</td>').join('')}<td>${r.sit||'<span class="muted">–</span>'}</td><td>${r.play}</td><td>${r.touch||'–'}</td></tr>`}).join('');
  $('tTable').innerHTML=`<thead>${head}</thead><tbody>${rows}</tbody>`;
  const st={};(S.scope==='season'?S.games:[G()]).forEach(g=>g.drives.forEach(d=>(d.plays||[]).forEach(x=>{if(!x.p)return;const r=st[x.p]||(st[x.p]={n:0,Good:0,Bad:0,'Midfield':0,TD:0,Penalty:0});r.n++;if(r[x.o]!==undefined)r[x.o]++})));
  const ks=PLAYS.map(x=>x[0]).filter(k=>st[k]);
@@ -411,6 +440,10 @@ function pick(n){const g=G(),d=g.drives[pk.i],k=pk.k,old=d.a[k]||'';
   if(other){if(old)d.a[other]=old;else delete d.a[other]}
   d.a[k]=n}else delete d.a[k];
  d.sit=sitFor(g,d);$('sheet').hidden=true;save();render()}
+function openDef(j){const g=G(),df=g.defs[j],o=counts('game',true);pk={def:j};
+ $('shT').textContent=j===0?'Defense: who sits?':`Defense after drive ${j}: who sits?`;$('shS').textContent='Number = total bench time this game (offense + defense, planned included).';
+ $('shList').innerHTML=S.roster.filter(n=>g.present.includes(n)&&!df.sit.includes(n)).map(n=>`<button class="pick" data-dpick="${esc(n)}"><span>${esc(n)}</span><em>${o[n].sit}× bench</em></button>`).join('');
+ $('sheet').hidden=false;$('shClose').focus()}
 function openBench(i,n){const g=G(),d=g.drives[i],o=counts('game',false);pk={i,bench:n};
  $('shT').textContent=`Drive ${i+1}: put ${n} in at…`;$('shS').textContent='Whoever is there now moves to the bench. Number = drives she has played at that spot this game.';
  $('shList').innerHTML=POS.map(p=>`<button class="pick" data-bpos="${p.k}"><span>${p.n} <em>${d.a[p.k]?esc(d.a[p.k])+' → bench':'open'}</em></span><em>${o[n]?o[n][p.k]:0}× here</em></button>`).join('');
@@ -420,13 +453,17 @@ function openBench(i,n){const g=G(),d=g.drives[i],o=counts('game',false);pk={i,b
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const g=G(),ds=t.dataset;
  if(ds.t){S.tab=ds.t;save();render();return}
  if(ds.k){openPick(+ds.d,ds.k);return}
+ if(ds.dfr!==undefined){const df=g.defs[+ds.dfr];df.sit=df.sit.filter(x=>x!==ds.dn);save();render();return}
+ if(ds.dfa){openDef(+ds.dfa);return}
+ if(ds.dpick!==undefined){g.defs[pk.def].sit.push(ds.dpick);$('sheet').hidden=true;save();render();return}
+ if(ds.ddone){const j=+ds.ddone;g.defs[j].done=true;save();render();$('dr'+j)?.scrollIntoView({behavior:'smooth',block:'start'});return}
  if(ds.padd){g.drives[+ds.padd].plays.push({p:'',o:''});save();render();return}
  if(ds.pdel){const [i,j]=ds.pdel.split(':').map(Number);g.drives[i].plays.splice(j,1);save();render();return}
  if(ds.bn!==undefined){openBench(+ds.bd,ds.bn);return}
  if(ds.bpos){const d=g.drives[pk.i];d.a[ds.bpos]=pk.bench;d.sit=sitFor(g,d);$('sheet').hidden=true;save();render();return}
  if(ds.pick!==undefined){pick(ds.pick);return}
- if(ds.done){g.drives[+ds.done].done=true;const nx=g.drives[+ds.done+1];if(nx&&!filled(nx))autoFill();save();render();const ci=cur(g);if(ci>=0)$('dr'+ci)?.scrollIntoView({behavior:'smooth',block:'start'});return}
- if('undo' in ds){const ci=cur(g);const li=(ci<0?g.drives.length:ci)-1;if(li>=0)g.drives[li].done=false;save();render();return}
+ if(ds.done){const i=+ds.done;g.drives[i].done=true;for(let j=0;j<=i;j++)if(g.defs[j])g.defs[j].done=true;const nx=g.drives[i+1];if(nx&&!filled(nx))autoFill();save();render();($('df'+(i+1))||$('dr'+(i+1)))?.scrollIntoView({behavior:'smooth',block:'start'});return}
+ if('undo' in ds){const ci=cur(g);const li=(ci<0?g.drives.length:ci)-1;if(li>=0){g.drives[li].done=false;if(g.defs[li+1])g.defs[li+1].done=false}save();render();return}
  if('more' in ds){g.drives.push(newDrive());g.perHalf=Math.ceil(g.drives.length/2);save();render();return}
  if(ds.pres){const n=ds.pres;g.present=g.present.includes(n)?g.present.filter(x=>x!==n):[...g.present,n];save();render();return}
  if(ds.unlock){delete g.locks[ds.unlock];save();render();return}
