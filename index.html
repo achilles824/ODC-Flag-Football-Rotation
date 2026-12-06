@@ -127,6 +127,14 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
 #tally td.z0,.lg.z0{background:light-dark(#fde3e1,#4a2522)}
 #tally td.hi2,.lg.hi2{background:light-dark(#ffe6c7,#4a3518)}
 .lg{padding:0 4px;border-radius:4px}
+.plays{margin:10px 0 0}
+.ph{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 4px}
+.ph b{font-weight:900}
+.rc{font-size:14px;font-weight:800;color:var(--mute)}.rc.warn{color:var(--warn)}
+.prow{display:grid;grid-template-columns:34px minmax(0,1.3fr) minmax(0,1fr) 40px;gap:6px;align-items:center;margin:0 0 6px}
+.prow .dn{font-size:13px;font-weight:900;color:var(--mute)}
+.prow select{width:100%;min-height:42px;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:6px 4px;font-weight:700}
+.prow .x{min-height:40px;padding:0}
 .dact{display:flex;gap:8px;margin:12px 0 0;flex-wrap:wrap}
 .dact .btn{flex:1}
 @media(max-width:420px){.pm span{font-size:13px}.now .pm span{font-size:14px}.pm i{width:40px;height:40px}.now .pm i{width:44px;height:44px}}
@@ -139,6 +147,8 @@ details summary{cursor:pointer;font-weight:800;min-height:32px}
     <label class="muted"><input type="checkbox" id="incPlan"> include planned drives</label>
   </div>
   <div class="box" style="padding:0;overflow:hidden"><div class="scroll"><table id="tTable"></table></div></div>
+  <h3 style="margin:18px 0 8px">Plays called</h3>
+  <div class="box" style="padding:0;overflow:hidden"><div class="scroll"><table id="pTable"></table></div></div>
   <p class="muted">Counts are drives played at each spot. A dash means she hasn't had a turn there yet — auto-fill favors those spots next.</p>
 </section>
 <style>
@@ -216,7 +226,11 @@ const KEY='odc-offense-rotation-v1';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const uid=()=>Math.random().toString(36).slice(2,9);
-const newDrive=()=>({a:{},sit:[],done:false});
+const newDrive=()=>({a:{},sit:[],done:false,plays:Array.from({length:4},()=>({p:'',o:''}))});
+const PLAYS=[['Frog','r'],['Shark','r'],['Tiger','r'],['Bumble Bee','q'],['Unicorn','p'],['Flamingo','p'],['Tiger Pass','p'],['Shark Pass','p'],['Tiger Reverse','r'],
+ ['Rainbow Flamingo','p'],['Rainbow Unicorn','p'],['Rainbow Shark','p'],['Rainbow Tiger','p'],['Rainbow Frog','r'],['Mud Flamingo','r'],['Mud Shark','r'],['Mud Tiger','r'],['Mud Bee','q'],['Mud Flamingo Reverse','r'],['Punt','k']];
+const PTYPE=Object.fromEntries(PLAYS);
+const OUTS=['Good','Bad','Midfield','TD','Penalty'];
 function newGame(name,roster){return{id:uid(),created:Date.now(),name,perHalf:4,present:[...roster],locks:{},drives:Array.from({length:8},newDrive)}}
 let S;
 try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
@@ -286,7 +300,13 @@ const half=(g,i)=>i<g.perHalf?1:2;
 const cur=g=>g.drives.findIndex(d=>!d.done);
 const filled=d=>POS.some(p=>d.a[p.k]);
 const sitFor=(g,d)=>S.roster.filter(n=>g.present.includes(n)&&!Object.values(d.a).includes(n));
-function normalize(){S.games.forEach(g=>g.drives.forEach(d=>{if(!d.done)d.sit=sitFor(g,d)}))}
+function normalize(){S.games.forEach(g=>g.drives.forEach(d=>{if(!d.done)d.sit=sitFor(g,d);if(!Array.isArray(d.plays))d.plays=Array.from({length:4},()=>({p:'',o:''}))}))}
+function playLog(d,i){let down=0,runs=0,sneak=false;const rows=d.plays.map((x,j)=>{down++;const lab=['1st','2nd','3rd','4th'][down-1]||down+'th';
+  const t=PTYPE[x.p],pen=x.o==='Penalty';if(!pen&&(t==='r'||t==='q'))runs++;if(!pen&&t==='q')sneak=true;
+  const row=`<div class="prow"><span class="dn">${lab}</span><select data-pl="${i}:${j}" data-f="p" aria-label="${lab} down play"><option value="">Play…</option>${PLAYS.map(([n,t])=>`<option${x.p===n?' selected':''}>${n}</option>`).join('')}</select><select data-pl="${i}:${j}" data-f="o" aria-label="${lab} down result"><option value="">Result…</option>${OUTS.map(o=>`<option${x.o===o?' selected':''}>${o}</option>`).join('')}</select><button class="btn sm x" data-pdel="${i}:${j}" aria-label="Remove ${lab} down">✕</button></div>`;
+  if(x.o==='Midfield'){down=0;runs=0;sneak=false}else if(x.o==='Penalty')down--;return row}).join('');
+ const warn=runs>3?' warn':'';
+ return`<div class="plays"><div class="ph"><b>Plays</b><span class="rc${warn}">Runs this set: ${runs} of 3${sneak?' · QB sneak used':''}</span></div>${rows}<button class="btn sm" data-padd="${i}">+ Add a play</button></div>`}
 
 /* counts: per girl per spot */
 function blank(){const o={};S.roster.forEach(n=>{o[n]={sit:0,play:0};POS.forEach(p=>o[n][p.k]=0)});return o}
@@ -345,7 +365,7 @@ function renderPlan(){
   const label=`Drive ${i+1} · ${half(g,i)===1?'1st':'2nd'} half`;
   const tiles=`<div class="field"><div class="los"><span>LOS</span></div><span class="dir">offense ↑</span>`+POS.map(p=>{const n=d.a[p.k];return`<button class="pm${n?'':' empty'}" style="left:${((p.x-95)/215*100).toFixed(1)}%;top:${((p.y-82)/100*100).toFixed(1)}%" data-d="${i}" data-k="${p.k}" aria-label="${p.n}: ${n?esc(n):'empty'}"><i class="${p.c}">${p.n}</i><span>${n?esc(n):'tap'}</span></button>`}).join('')+`</div>`;
   const act=i===ci?`<div class="dact">${ci>0?'<button class="btn sm" data-undo>↶ Undo last drive</button>':''}<button class="btn go" data-done="${i}">Drive over ✓ next lineup</button></div>`:'';
-  return`<article class="drive${d.done?' done':''}${i===ci?' now':''}" id="dr${i}"><div class="dh"><b>${label}</b><span class="tag">${st}</span></div>${tiles}<div class="bench"><b>Bench</b>${d.sit.length?d.sit.map(n=>`<button class="chip" data-bd="${i}" data-bn="${esc(n)}">${esc(n)}</button>`).join(''):'<span class="muted">Nobody — everyone here is on the field</span>'}</div>${act}</article>`}).join('')
+  return`<article class="drive${d.done?' done':''}${i===ci?' now':''}" id="dr${i}"><div class="dh"><b>${label}</b><span class="tag">${st}</span></div>${tiles}<div class="bench"><b>Bench</b>${d.sit.length?d.sit.map(n=>`<button class="chip" data-bd="${i}" data-bn="${esc(n)}">${esc(n)}</button>`).join(''):'<span class="muted">Nobody — everyone here is on the field</span>'}</div>${playLog(d,i)}${act}</article>`}).join('')
   +`<div class="bar"><button class="btn sm" data-more>+ Add a drive</button>${ci<0?'<span class="muted">All drives played.</span>':''}</div>`;
 }
 function renderTally(g){
@@ -364,6 +384,9 @@ function renderTrack(){
  const rows=S.roster.map(n=>{const r=o[n];const mx=Math.max(...POS.map(p=>r[p.k]));
   return`<tr><td>${esc(n)}</td>${POS.map(p=>r[p.k]?`<td class="${r[p.k]===mx&&mx>1?'hi':''}">${r[p.k]}</td>`:'<td class="z">–</td>').join('')}<td>${r.sit||'<span class="muted">–</span>'}</td><td>${r.play}</td></tr>`}).join('');
  $('tTable').innerHTML=`<thead>${head}</thead><tbody>${rows}</tbody>`;
+ const st={};(S.scope==='season'?S.games:[G()]).forEach(g=>g.drives.forEach(d=>(d.plays||[]).forEach(x=>{if(!x.p)return;const r=st[x.p]||(st[x.p]={n:0,Good:0,Bad:0,'Midfield':0,TD:0,Penalty:0});r.n++;if(r[x.o]!==undefined)r[x.o]++})));
+ const ks=PLAYS.map(x=>x[0]).filter(k=>st[k]);
+ $('pTable').innerHTML=ks.length?`<thead><tr><th>Play</th><th>Called</th><th>Good</th><th>Bad</th><th>Midfield</th><th>TD</th><th>Pen</th></tr></thead><tbody>${ks.map(k=>{const r=st[k];return`<tr><td>${k}</td><td>${r.n}</td><td>${r.Good||'–'}</td><td>${r.Bad||'–'}</td><td>${r['Midfield']||'–'}</td><td>${r.TD||'–'}</td><td>${r.Penalty||'–'}</td></tr>`}).join('')}</tbody>`:'<tbody><tr><td class="muted" style="padding:12px">No plays logged yet.</td></tr></tbody>';
 }
 function renderSetup(){
  if(document.activeElement&&document.activeElement.closest('#rosterList'))return;
@@ -397,6 +420,8 @@ function openBench(i,n){const g=G(),d=g.drives[i],o=counts('game',false);pk={i,b
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;const g=G(),ds=t.dataset;
  if(ds.t){S.tab=ds.t;save();render();return}
  if(ds.k){openPick(+ds.d,ds.k);return}
+ if(ds.padd){g.drives[+ds.padd].plays.push({p:'',o:''});save();render();return}
+ if(ds.pdel){const [i,j]=ds.pdel.split(':').map(Number);g.drives[i].plays.splice(j,1);save();render();return}
  if(ds.bn!==undefined){openBench(+ds.bd,ds.bn);return}
  if(ds.bpos){const d=g.drives[pk.i];d.a[ds.bpos]=pk.bench;d.sit=sitFor(g,d);$('sheet').hidden=true;save();render();return}
  if(ds.pick!==undefined){pick(ds.pick);return}
@@ -420,6 +445,7 @@ $('incPlan').onchange=renderTrack;
 $('shClose').onclick=()=>$('sheet').hidden=true;
 $('sheet').onclick=e=>{if(e.target.id==='sheet')$('sheet').hidden=true};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')$('sheet').hidden=true});
+document.addEventListener('change',e=>{const pl=e.target.dataset.pl;if(pl){const [i,j]=pl.split(':').map(Number);const x=G().drives[i].plays[j];x[e.target.dataset.f]=e.target.value;if(x.p==='Punt'&&!x.o)x.o='';save();render();return}});
 document.addEventListener('change',e=>{const i=e.target.dataset.ren;if(i===undefined)return;const old=S.roster[+i],n=e.target.value.trim();if(!n||S.roster.includes(n))return render();
  S.roster[+i]=n;S.games.forEach(g=>{g.present=g.present.map(x=>x===old?n:x);Object.keys(g.locks).forEach(k=>{if(g.locks[k]===old)g.locks[k]=n});g.drives.forEach(d=>{Object.keys(d.a).forEach(k=>{if(d.a[k]===old)d.a[k]=n});d.sit=d.sit.map(x=>x===old?n:x)})});save();render()});
 $('addGirl').onclick=()=>{const n=$('newGirl').value.trim();if(!n||S.roster.includes(n))return;S.roster.push(n);S.games.forEach(g=>{if(!g.drives.some(d=>d.done))g.present.push(n)});$('newGirl').value='';save();render()};
